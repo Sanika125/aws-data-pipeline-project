@@ -1,0 +1,51 @@
+{
+	"jobConfig": {
+		"name": "ecommerce-etl-job",
+		"description": "",
+		"role": "arn:aws:iam::649519996796:role/de-en-youtube-glue-s3-role",
+		"command": "glueetl",
+		"version": "5.0",
+		"runtime": null,
+		"workerType": "G.1X",
+		"numberOfWorkers": 10,
+		"maxCapacity": 10,
+		"jobRunQueuingEnabled": false,
+		"maxRetries": 0,
+		"timeout": 480,
+		"maxConcurrentRuns": 1,
+		"security": "none",
+		"scriptName": "ecommerce-etl-job.py",
+		"scriptLocation": "s3://aws-glue-assets-649519996796-ap-south-1/scripts/",
+		"language": "python-3",
+		"spark": false,
+		"sparkConfiguration": "standard",
+		"jobParameters": [
+			{
+				"key": "--conf",
+				"value": "spark.eventLog.rolling.enabled=true",
+				"existing": false
+			}
+		],
+		"tags": [],
+		"jobMode": "DEVELOPER_MODE",
+		"createdOn": "2026-03-30T05:30:28.115Z",
+		"developerMode": true,
+		"connectionsList": [],
+		"temporaryDirectory": "s3://aws-glue-assets-649519996796-ap-south-1/temporary/",
+		"glueHiveMetastore": true,
+		"etlAutoTuning": true,
+		"metrics": true,
+		"observabilityMetrics": true,
+		"bookmark": "job-bookmark-disable",
+		"sparkPath": "s3://aws-glue-assets-649519996796-ap-south-1/sparkHistoryLogs/",
+		"flexExecution": false,
+		"minFlexWorkers": null,
+		"maintenanceWindow": null,
+		"pythonPath": null,
+		"logging": false
+	},
+	"dag": {},
+	"hasBeenSaved": false,
+	"usageProfileName": null,
+	"script": "from pyspark.sql import SparkSession\r\n\r\nspark = SparkSession.builder.appName(\"ETL\").getOrCreate()\r\n\r\n# Read data\r\ndf = spark.read.csv(\"s3://ecommerce-data-pipeline04/raw/\", header=True)\r\n\r\n# Remove spaces from column names\r\ndf = df.toDF(*[col.strip() for col in df.columns])\r\n\r\n# Clean data\r\ndf = df.dropna(subset=[\"Order ID\", \"Sales\", \"Region\"])\r\n\r\n# Rename\r\ndf = df.withColumnRenamed(\"Order ID\", \"Order_ID\")\r\n\r\n# Select required columns (FINAL)\r\ndf = df.select(\"Order_ID\", \"Customer Name\", \"Region\", \"City\", \"Sales\")\r\n\r\n# Split data\r\nwest_df = df.filter(df[\"Region\"] == \"West\")\r\nsouth_df = df.filter(df[\"Region\"] == \"South\")\r\nnorth_df = df.filter(df[\"Region\"] == \"North\")\r\n\r\n# Save to S3\r\nwest_df.write.mode(\"overwrite\").csv(\"s3://ecommerce-data-pipeline04/processed/west/\")\r\nsouth_df.write.mode(\"overwrite\").csv(\"s3://ecommerce-data-pipeline04/processed/south/\")\r\nnorth_df.write.mode(\"overwrite\").csv(\"s3://ecommerce-data-pipeline04/processed/north/\")\r\n\r\n# SQL Server\r\nurl = \"jdbc:sqlserver://ecommerce-db.czki8eauwjwk.ap-south-1.rds.amazonaws.com:1433;databaseName=ecommerce_db\"\r\n\r\nproperties = {\r\n    \"user\": \"admin\",\r\n    \"password\": \"Admin#12345\",\r\n    \"driver\": \"com.microsoft.sqlserver.jdbc.SQLServerDriver\"\r\n}\r\n\r\n# Write to SQL Server\r\nwest_df.write.jdbc(url=url, table=\"west_sales\", mode=\"append\", properties=properties)\r\nsouth_df.write.jdbc(url=url, table=\"south_sales\", mode=\"append\", properties=properties)\r\nnorth_df.write.jdbc(url=url, table=\"north_sales\", mode=\"append\", properties=properties)"
+}
